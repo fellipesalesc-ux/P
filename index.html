@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0221">
+<title>Tetris Neon — Ganhe R$</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    background: radial-gradient(ellipse at 50% 0%, #1a0533 0%, #0d0221 60%, #060112 100%);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #fff;
+    display: flex; flex-direction: column; align-items: center;
+    height: 100dvh;
+  }
+
+  /* ===== Topo: placar e dinheiro ===== */
+  #topbar {
+    width: 100%; max-width: 480px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: max(8px, env(safe-area-inset-top)) 12px 4px;
+    gap: 8px;
+  }
+  .stat { text-align: left; }
+  .stat .label { font-size: 10px; letter-spacing: 2px; color: #8f7bb8; text-transform: uppercase; }
+  .stat .value { font-size: 20px; font-weight: 800; color: #fff; text-shadow: 0 0 12px #b96bff; }
+  #money-box {
+    text-align: right;
+    background: linear-gradient(135deg, #1f3d0e, #0e2a08);
+    border: 1px solid #7dff5a;
+    border-radius: 12px;
+    padding: 6px 12px;
+    box-shadow: 0 0 14px rgba(125,255,90,.45), inset 0 0 10px rgba(125,255,90,.15);
+  }
+  #money-box .label { font-size: 10px; letter-spacing: 2px; color: #a9ff8f; text-transform: uppercase; }
+  #money {
+    font-size: 22px; font-weight: 900; color: #7dff5a;
+    text-shadow: 0 0 10px #7dff5a; font-variant-numeric: tabular-nums;
+    transition: transform .12s;
+  }
+  #money.bump { transform: scale(1.25); }
+
+  #subbar {
+    width: 100%; max-width: 480px;
+    display: flex; justify-content: space-between;
+    padding: 0 14px 4px;
+    font-size: 12px; color: #a58fd0;
+  }
+  #subbar b { color: #ffd94a; text-shadow: 0 0 8px #ffd94a; }
+
+  /* ===== Área do jogo ===== */
+  #game-wrap { position: relative; flex: 1; width: 100%; max-width: 480px; display: flex; justify-content: center; align-items: center; min-height: 0; padding: 2px 0; }
+  canvas#board {
+    border: 2px solid #6a2fbf;
+    border-radius: 10px;
+    box-shadow: 0 0 25px rgba(155,77,255,.55), inset 0 0 30px rgba(0,0,0,.6);
+    background: rgba(5,2,15,.85);
+    max-height: 100%; max-width: 100%;
+  }
+  #next-box {
+    position: absolute; top: 6px; right: 6px;
+    background: rgba(13,2,33,.85); border: 1px solid #6a2fbf; border-radius: 10px;
+    padding: 4px 6px 2px; text-align: center;
+    box-shadow: 0 0 10px rgba(155,77,255,.4);
+  }
+  #next-box .label { font-size: 9px; letter-spacing: 2px; color: #8f7bb8; }
+  canvas#next { display: block; }
+
+  /* moedas voando */
+  .coin-fly {
+    position: fixed; font-size: 22px; z-index: 50; pointer-events: none;
+    animation: flyup 0.9s ease-out forwards;
+  }
+  @keyframes flyup {
+    0%   { opacity: 1; transform: translate(0,0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--dx), -110px) scale(1.5); }
+  }
+  .float-text {
+    position: fixed; z-index: 49; pointer-events: none; font-weight: 900;
+    text-shadow: 0 0 10px currentColor; animation: floattxt 1s ease-out forwards;
+  }
+  @keyframes floattxt {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-70px) scale(1.4); }
+  }
+
+  /* ===== Controles ===== */
+  #controls {
+    width: 100%; max-width: 480px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 8px;
+    padding: 6px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .btn {
+    height: 62px; border: none; border-radius: 14px;
+    font-size: 26px; color: #fff; font-weight: 700;
+    background: linear-gradient(180deg, #3b1a6e, #24104a);
+    border: 1px solid #6a2fbf;
+    box-shadow: 0 4px 0 #180a33, 0 0 12px rgba(155,77,255,.35);
+    display: flex; align-items: center; justify-content: center;
+    touch-action: manipulation;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #180a33; filter: brightness(1.4); }
+  .btn.rot { background: linear-gradient(180deg, #6e1a5a, #4a1040); border-color: #ff4ecd; box-shadow: 0 4px 0 #33081f, 0 0 12px rgba(255,78,205,.4); }
+  .btn.drop { background: linear-gradient(180deg, #1a5a6e, #10404a); border-color: #4ee2ff; box-shadow: 0 4px 0 #08262e, 0 0 12px rgba(78,226,255,.4); }
+  .btn small { font-size: 9px; display: block; margin-top: 2px; color: #cbb6f0; }
+  .btn .inner { display: flex; flex-direction: column; align-items: center; line-height: 1; }
+
+  /* ===== Overlay ===== */
+  #overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(6,1,18,.9); backdrop-filter: blur(4px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h1 {
+    font-size: 44px; font-weight: 900; letter-spacing: 2px;
+    background: linear-gradient(90deg, #ff4ecd, #b96bff, #4ee2ff, #7dff5a, #ffd94a);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(185,107,255,.8));
+    margin-bottom: 6px;
+  }
+  #overlay p { color: #cbb6f0; font-size: 15px; margin: 4px 0; }
+  #overlay .big-money { font-size: 30px; font-weight: 900; color: #7dff5a; text-shadow: 0 0 14px #7dff5a; margin: 8px 0; }
+  #start-btn {
+    margin-top: 22px; padding: 16px 46px; font-size: 21px; font-weight: 800;
+    color: #0d0221; background: linear-gradient(90deg, #7dff5a, #4ee2ff);
+    border: none; border-radius: 50px;
+    box-shadow: 0 0 24px rgba(125,255,90,.6);
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  .disclaimer { font-size: 10px; color: #6d5a94; margin-top: 18px; max-width: 300px; }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div style="display:flex; gap:16px;">
+    <div class="stat"><div class="label">Pontos</div><div class="value" id="score">0</div></div>
+    <div class="stat"><div class="label">Recorde</div><div class="value" id="highscore" style="color:#ffd94a; text-shadow:0 0 10px #ffd94a;">0</div></div>
+  </div>
+  <div id="money-box">
+    <div class="label">💰 Saldo</div>
+    <div id="money">R$ 0,00</div>
+  </div>
+</div>
+
+<div id="subbar">
+  <span>Nível <b id="level">1</b></span>
+  <span>Linhas <b id="lines">0</b></span>
+</div>
+
+<div id="game-wrap">
+  <canvas id="board"></canvas>
+  <div id="next-box">
+    <div class="label">PRÓX.</div>
+    <canvas id="next" width="60" height="45"></canvas>
+  </div>
+</div>
+
+<div id="controls">
+  <button class="btn" id="b-left">◀</button>
+  <button class="btn rot" id="b-rot"><span class="inner">⟳<small>GIRAR</small></span></button>
+  <button class="btn drop" id="b-drop"><span class="inner">⤓<small>SOLTAR</small></span></button>
+  <button class="btn" id="b-right">▶</button>
+</div>
+
+<div id="overlay">
+  <h1>TETRIS NEON</h1>
+  <p id="ov-sub">Empilhe peças, complete linhas e acumule saldo! 💸</p>
+  <div class="big-money" id="ov-money" style="display:none;"></div>
+  <p id="ov-score" style="display:none;"></p>
+  <button id="start-btn">▶ JOGAR</button>
+  <p class="disclaimer">* O saldo em R$ é apenas uma simulação divertida dentro do jogo — nenhum dinheiro real é ganho ou pago.</p>
+</div>
+
+<script>
+'use strict';
+
+/* ================= CONFIG ================= */
+const COLS = 10, ROWS = 20;
+const MONEY_PER_POINT = 0.005;         // R$ simulado por ponto
+const LINES_PER_LEVEL = 8;             // sobe de nível a cada 8 linhas
+const TIME_LEVEL_MS = 45000;           // ...ou a cada 45s de jogo (o que vier primeiro)
+const START_DROP_MS = 850;             // velocidade inicial da gravidade
+
+const COLORS = {
+  I: '#4ee2ff', J: '#5a7bff', L: '#ff9d2e', O: '#ffd94a',
+  S: '#7dff5a', T: '#b96bff', Z: '#ff4e6a'
+};
+const SHAPES = {
+  I: [[0,1],[1,1],[2,1],[3,1]],
+  J: [[0,0],[0,1],[1,1],[2,1]],
+  L: [[2,0],[0,1],[1,1],[2,1]],
+  O: [[1,0],[2,0],[1,1],[2,1]],
+  S: [[1,0],[2,0],[0,1],[1,1]],
+  T: [[1,0],[0,1],[1,1],[2,1]],
+  Z: [[0,0],[1,0],[1,1],[2,1]]
+};
+const PIVOT = { I:[1.5,1.5], J:[1,1], L:[1,1], O:[1.5,.5], S:[1,1], T:[1,1], Z:[1,1] };
+
+/* ================= ÁUDIO (Web Audio — sons suaves) ================= */
+let actx = null;
+function audioInit() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+}
+function tone(freq, dur, type='sine', vol=0.18, when=0, slideTo=null) {
+  if (!actx) return;
+  const t0 = actx.currentTime + when;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const sfx = {
+  move:   () => tone(220, .05, 'sine', .08),
+  rotate: () => tone(330, .07, 'triangle', .12, 0, 440),
+  soft:   () => tone(180, .04, 'sine', .06),
+  lock:   () => { tone(140, .09, 'triangle', .16); tone(90, .12, 'sine', .14, .01); },
+  hard:   () => { tone(300, .08, 'triangle', .16, 0, 120); tone(80, .14, 'sine', .18, .02); },
+  line:   (n) => { // arpejo alegre — mais notas para mais linhas
+    const base = [523, 659, 784, 1047, 1319];
+    for (let i = 0; i < 3 + n; i++) tone(base[i % base.length] * (1 + Math.floor(i/5)), .12, 'triangle', .16, i * .06);
+  },
+  coin:   () => { tone(988, .07, 'sine', .14); tone(1319, .18, 'sine', .14, .07); },
+  level:  () => { [523,659,784,1047].forEach((f,i)=>tone(f,.15,'triangle',.18,i*.09)); },
+  over:   () => { [392,330,262,196].forEach((f,i)=>tone(f,.3,'sine',.16,i*.22)); }
+};
+function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+/* ================= ESTADO ================= */
+let grid, piece, nextType, bag = [];
+let score = 0, lines = 0, level = 1, money = 0;
+let dropMs = START_DROP_MS, dropTimer = 0, lastTime = 0;
+let playing = false, gameStartAt = 0;
+let clearingRows = [], clearAnim = 0;
+let highscore = +(localStorage.getItem('tetris-neon-hs') || 0);
+
+const $ = id => document.getElementById(id);
+const boardC = $('board'), bctx = boardC.getContext('2d');
+const nextC = $('next'), nctx = nextC.getContext('2d');
+let CELL = 24;
+
+function fmtBRL(v) {
+  return 'R$ ' + v.toFixed(2).replace('.', ',');
+}
+
+/* ================= LAYOUT ================= */
+function resize() {
+  const wrap = $('game-wrap');
+  const availH = wrap.clientHeight - 8, availW = wrap.clientWidth - 8;
+  CELL = Math.floor(Math.min(availH / ROWS, availW / COLS));
+  const dpr = window.devicePixelRatio || 1;
+  boardC.width = COLS * CELL * dpr; boardC.height = ROWS * CELL * dpr;
+  boardC.style.width = COLS * CELL + 'px'; boardC.style.height = ROWS * CELL + 'px';
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+window.addEventListener('resize', resize);
+
+/* ================= LÓGICA ================= */
+function newGrid() { return Array.from({length: ROWS}, () => Array(COLS).fill(null)); }
+
+function refillBag() {
+  bag = Object.keys(SHAPES).sort(() => Math.random() - 0.5);
+}
+function takeFromBag() {
+  if (!bag.length) refillBag();
+  return bag.pop();
+}
+
+function spawn() {
+  const type = nextType || takeFromBag();
+  nextType = takeFromBag();
+  piece = { type, cells: SHAPES[type].map(c => [...c]), x: 3, y: -1 };
+  drawNext();
+  if (collides(piece.cells, piece.x, piece.y)) gameOver();
+}
+
+function collides(cells, px, py) {
+  return cells.some(([cx, cy]) => {
+    const x = px + cx, y = py + cy;
+    if (x < 0 || x >= COLS || y >= ROWS) return true;
+    return y >= 0 && grid[y][x];
+  });
+}
+
+function move(dx) {
+  if (!playing || clearingRows.length) return;
+  if (!collides(piece.cells, piece.x + dx, piece.y)) {
+    piece.x += dx; sfx.move(); draw();
+  }
+}
+
+function rotate() {
+  if (!playing || clearingRows.length) return;
+  if (piece.type === 'O') { sfx.rotate(); return; }
+  const [pvx, pvy] = PIVOT[piece.type];
+  const rotated = piece.cells.map(([cx, cy]) => [Math.round(pvx + (cy - pvy)), Math.round(pvy - (cx - pvx))]);
+  for (const kick of [0, -1, 1, -2, 2]) {
+    if (!collides(rotated, piece.x + kick, piece.y)) {
+      piece.cells = rotated; piece.x += kick;
+      sfx.rotate(); vibrate(8); draw();
+      return;
+    }
+  }
+}
+
+function softDrop() {
+  if (!playing || clearingRows.length) return;
+  if (!collides(piece.cells, piece.x, piece.y + 1)) {
+    piece.y++; score += 1; sfx.soft(); updateHud(); draw();
+  } else lock();
+  dropTimer = 0;
+}
+
+function hardDrop() {
+  if (!playing || clearingRows.length) return;
+  let d = 0;
+  while (!collides(piece.cells, piece.x, piece.y + 1)) { piece.y++; d++; }
+  score += d * 2;
+  sfx.hard(); vibrate(25);
+  lock();
+}
+
+function lock() {
+  let died = false;
+  piece.cells.forEach(([cx, cy]) => {
+    const y = piece.y + cy;
+    if (y < 0) { died = true; return; }
+    grid[y][piece.x + cx] = piece.type;
+  });
+  if (died) { gameOver(); return; }
+  sfx.lock();
+  const full = [];
+  for (let y = 0; y < ROWS; y++) if (grid[y].every(c => c)) full.push(y);
+  if (full.length) {
+    clearingRows = full; clearAnim = 0;
+  } else {
+    spawn();
+  }
+  updateHud(); draw();
+}
+
+function finishClear() {
+  const n = clearingRows.length;
+  clearingRows.forEach(y => { grid.splice(y, 1); grid.unshift(Array(COLS).fill(null)); });
+  clearingRows = [];
+  lines += n;
+  const pts = [0, 100, 300, 500, 800][n] * level;
+  score += pts;
+  const gain = pts * MONEY_PER_POINT;
+  money += gain;
+  sfx.line(n);
+  sfx.coin();
+  vibrate([30, 40, 30]);
+  moneyEffect(gain, n);
+  // dificuldade por linhas
+  const lvlByLines = Math.floor(lines / LINES_PER_LEVEL) + 1;
+  if (lvlByLines > level) levelUp(lvlByLines);
+  updateHud();
+  spawn();
+}
+
+function levelUp(newLevel) {
+  level = newLevel;
+  dropMs = Math.max(90, START_DROP_MS * Math.pow(0.82, level - 1));
+  sfx.level();
+  floatText('NÍVEL ' + level + '!', '#ffd94a', window.innerWidth / 2 - 50, window.innerHeight / 2);
+}
+
+function gameOver() {
+  playing = false;
+  sfx.over();
+  vibrate([80, 60, 80]);
+  if (score > highscore) {
+    highscore = score;
+    localStorage.setItem('tetris-neon-hs', highscore);
+  }
+  $('ov-sub').textContent = score >= highscore && score > 0 ? '🏆 NOVO RECORDE!' : 'Fim de jogo!';
+  const om = $('ov-money'); om.style.display = 'block';
+  om.textContent = '💰 Você acumulou ' + fmtBRL(money);
+  const os = $('ov-score'); os.style.display = 'block';
+  os.textContent = 'Pontos: ' + score + '  •  Linhas: ' + lines + '  •  Nível: ' + level;
+  $('overlay').querySelector('h1').textContent = 'GAME OVER';
+  $('start-btn').textContent = '↻ JOGAR DE NOVO';
+  $('overlay').classList.remove('hidden');
+}
+
+function start() {
+  audioInit();
+  grid = newGrid();
+  score = 0; lines = 0; level = 1; money = 0;
+  dropMs = START_DROP_MS; dropTimer = 0;
+  clearingRows = []; bag = []; nextType = null;
+  playing = true; gameStartAt = performance.now();
+  $('overlay').classList.add('hidden');
+  spawn(); updateHud(); resize();
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+/* ================= EFEITOS VISUAIS DE DINHEIRO ================= */
+function moneyEffect(gain, nLines) {
+  const box = $('money-box').getBoundingClientRect();
+  const m = $('money');
+  m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump');
+  floatText('+' + fmtBRL(gain), '#7dff5a', box.left - 10, box.bottom + 6);
+  const nCoins = Math.min(2 + nLines * 2, 10);
+  for (let i = 0; i < nCoins; i++) {
+    const c = document.createElement('div');
+    c.className = 'coin-fly';
+    c.textContent = '🪙';
+    c.style.left = (box.left + Math.random() * box.width) + 'px';
+    c.style.top = (box.bottom + 30 + Math.random() * 40) + 'px';
+    c.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px');
+    c.style.animationDelay = (i * 0.06) + 's';
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 1200);
+  }
+}
+function floatText(txt, color, x, y) {
+  const el = document.createElement('div');
+  el.className = 'float-text';
+  el.textContent = txt;
+  el.style.color = color; el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.style.fontSize = '18px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1100);
+}
+
+/* ================= HUD ================= */
+function updateHud() {
+  $('score').textContent = score;
+  $('highscore').textContent = Math.max(highscore, score);
+  $('level').textContent = level;
+  $('lines').textContent = lines;
+  $('money').textContent = fmtBRL(money);
+}
+
+/* ================= DESENHO ================= */
+function drawCell(ctx, x, y, size, color, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const pad = Math.max(1, size * 0.06);
+  const r = Math.max(2, size * 0.15);
+  ctx.shadowColor = color; ctx.shadowBlur = size * 0.45;
+  ctx.fillStyle = color;
+  roundRect(ctx, x + pad, y + pad, size - pad * 2, size - pad * 2, r);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  // brilho superior
+  const gr = ctx.createLinearGradient(x, y, x, y + size);
+  gr.addColorStop(0, 'rgba(255,255,255,.5)');
+  gr.addColorStop(0.4, 'rgba(255,255,255,.08)');
+  gr.addColorStop(1, 'rgba(0,0,0,.25)');
+  ctx.fillStyle = gr;
+  roundRect(ctx, x + pad, y + pad, size - pad * 2, size - pad * 2, r);
+  ctx.fill();
+  ctx.restore();
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function draw() {
+  bctx.clearRect(0, 0, COLS * CELL, ROWS * CELL);
+  // grade de fundo
+  bctx.strokeStyle = 'rgba(155,77,255,.09)';
+  bctx.lineWidth = 1;
+  for (let x = 1; x < COLS; x++) { bctx.beginPath(); bctx.moveTo(x * CELL, 0); bctx.lineTo(x * CELL, ROWS * CELL); bctx.stroke(); }
+  for (let y = 1; y < ROWS; y++) { bctx.beginPath(); bctx.moveTo(0, y * CELL); bctx.lineTo(COLS * CELL, y * CELL); bctx.stroke(); }
+
+  if (!grid) return;
+
+  // peças fixas
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++)
+      if (grid[y][x]) {
+        const flash = clearingRows.includes(y);
+        const alpha = flash ? (Math.sin(clearAnim * 0.045) > 0 ? 1 : 0.15) : 1;
+        drawCell(bctx, x * CELL, y * CELL, CELL, flash ? '#ffffff' : COLORS[grid[y][x]], alpha);
+      }
+
+  if (piece && playing && !clearingRows.length) {
+    // fantasma (onde a peça vai cair)
+    let gy = piece.y;
+    while (!collides(piece.cells, piece.x, gy + 1)) gy++;
+    piece.cells.forEach(([cx, cy]) => {
+      if (gy + cy >= 0) drawCell(bctx, (piece.x + cx) * CELL, (gy + cy) * CELL, CELL, COLORS[piece.type], 0.18);
+    });
+    // peça atual
+    piece.cells.forEach(([cx, cy]) => {
+      if (piece.y + cy >= 0) drawCell(bctx, (piece.x + cx) * CELL, (piece.y + cy) * CELL, CELL, COLORS[piece.type]);
+    });
+  }
+}
+
+function drawNext() {
+  nctx.clearRect(0, 0, nextC.width, nextC.height);
+  if (!nextType) return;
+  const s = 13;
+  const cells = SHAPES[nextType];
+  const minX = Math.min(...cells.map(c => c[0])), maxX = Math.max(...cells.map(c => c[0]));
+  const minY = Math.min(...cells.map(c => c[1])), maxY = Math.max(...cells.map(c => c[1]));
+  const ox = (nextC.width - (maxX - minX + 1) * s) / 2 - minX * s;
+  const oy = (nextC.height - (maxY - minY + 1) * s) / 2 - minY * s;
+  cells.forEach(([cx, cy]) => drawCell(nctx, ox + cx * s, oy + cy * s, s, COLORS[nextType]));
+}
+
+/* ================= LOOP ================= */
+function loop(time) {
+  if (!playing) return;
+  const dt = time - lastTime;
+  lastTime = time;
+
+  if (clearingRows.length) {
+    clearAnim += dt;
+    if (clearAnim > 380) finishClear();
+    draw();
+  } else {
+    // dificuldade também aumenta com o tempo de jogo
+    const timeLvl = Math.floor((time - gameStartAt) / TIME_LEVEL_MS) + 1;
+    if (timeLvl > level) levelUp(timeLvl);
+
+    dropTimer += dt;
+    if (dropTimer >= dropMs) {
+      dropTimer = 0;
+      if (!collides(piece.cells, piece.x, piece.y + 1)) {
+        piece.y++;
+      } else {
+        lock();
+      }
+      draw();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ================= CONTROLES ================= */
+function bindBtn(id, fn, repeat) {
+  const el = $(id);
+  let iv = null, to = null;
+  const press = e => {
+    e.preventDefault(); audioInit(); fn();
+    if (repeat) {
+      to = setTimeout(() => { iv = setInterval(fn, 90); }, 220);
+    }
+  };
+  const release = () => { clearTimeout(to); clearInterval(iv); iv = to = null; };
+  el.addEventListener('touchstart', press, { passive: false });
+  el.addEventListener('touchend', release);
+  el.addEventListener('touchcancel', release);
+  el.addEventListener('mousedown', press);
+  el.addEventListener('mouseup', release);
+  el.addEventListener('mouseleave', release);
+}
+bindBtn('b-left',  () => move(-1), true);
+bindBtn('b-right', () => move(1), true);
+bindBtn('b-rot',   rotate, false);
+bindBtn('b-drop',  hardDrop, false);
+
+/* gestos na tela do jogo: arrastar = mover, deslizar p/ baixo = descer, toque = girar */
+let tStart = null, tMovedCells = 0;
+boardC.addEventListener('touchstart', e => {
+  e.preventDefault(); audioInit();
+  const t = e.touches[0];
+  tStart = { x: t.clientX, y: t.clientY, time: Date.now() };
+  tMovedCells = 0;
+}, { passive: false });
+boardC.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!tStart) return;
+  const t = e.touches[0];
+  const dx = t.clientX - tStart.x, dy = t.clientY - tStart.y;
+  const stepX = Math.trunc(dx / (CELL * 1.1));
+  if (stepX !== 0) {
+    move(stepX > 0 ? 1 : -1);
+    tStart.x += Math.sign(stepX) * CELL * 1.1;
+    tMovedCells++;
+  }
+  if (dy > CELL * 1.3) {
+    softDrop();
+    tStart.y += CELL * 1.3;
+    tMovedCells++;
+  }
+}, { passive: false });
+boardC.addEventListener('touchend', e => {
+  e.preventDefault();
+  if (!tStart) return;
+  const dt = Date.now() - tStart.time;
+  if (tMovedCells === 0 && dt < 250) rotate();      // toque rápido = girar
+  tStart = null;
+}, { passive: false });
+
+/* teclado (para testar no PC) */
+document.addEventListener('keydown', e => {
+  if (!playing) return;
+  if (e.key === 'ArrowLeft') move(-1);
+  else if (e.key === 'ArrowRight') move(1);
+  else if (e.key === 'ArrowUp') rotate();
+  else if (e.key === 'ArrowDown') softDrop();
+  else if (e.key === ' ') { e.preventDefault(); hardDrop(); }
+});
+
+$('start-btn').addEventListener('click', start);
+$('highscore').textContent = highscore;
+resize();
+</script>
+</body>
+</html>
